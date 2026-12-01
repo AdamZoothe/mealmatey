@@ -1,0 +1,45 @@
+"""Build the standalone Meal Matey site from the app page.
+
+Takes the same index.html the Claude version runs, then adds the standalone
+layer: Supabase storage, sign-in, the Claude proxy, and PWA wiring.
+Usage: python3 build.py <app index.html> <supabase url> <supabase anon key>
+"""
+import json, pathlib, shutil, sys
+
+src, url, key = sys.argv[1], sys.argv[2], sys.argv[3]
+root = pathlib.Path(__file__).parent
+s = pathlib.Path(src).read_text()
+platform = (root / 'src/platform.html').read_text().replace('__SUPABASE_URL__', url).replace('__SUPABASE_ANON_KEY__', key)
+css = (root / 'src/platform.css').read_text()
+
+
+def rep(a, b, n=1):
+    global s
+    assert s.count(a) == n, (s.count(a), a[:80])
+    s = s.replace(a, b)
+
+
+# head: install metadata
+rep('<title>Meal Matey</title>', '<title>Meal Matey</title>\n'
+    '<link rel="manifest" href="/manifest.webmanifest">\n'
+    '<meta name="theme-color" content="#ffe7dc">\n'
+    '<meta name="mobile-web-app-capable" content="yes">\n'
+    '<meta name="apple-mobile-web-app-capable" content="yes">\n'
+    '<meta name="apple-mobile-web-app-title" content="Meal Matey">\n'
+    '<meta name="description" content="Your kitchen mate: plans the week around everyone you cook for.">\n'
+    '<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">\n'
+    '<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">')
+rep('</style></head>', css + '</style></head>')
+# platform layer goes in before the app script so window.claude exists when the app boots
+anchor = '<script>\n{\nconst $=s=>document.querySelector(s);'
+rep(anchor, platform + anchor)
+# kitchen panel (invite code, sign out) on the People tab
+rep("'<div class=\"pmode\">",
+    "(window.MM&&MM.household?'<div class=\"kit\"><div><b>'+esc(MM.household.name)+'</b><p class=\"note\">Invite someone to this kitchen: they sign in at '+esc(location.host)+' and enter this code.</p></div><span class=\"kcode\">'+esc(MM.household.invite_code)+'</span><button class=\"btn sm ghost\" data-act=\"signout\">Sign out</button><details class=\"impold\"><summary>Moving from the old Meal Matey?</summary><p class=\"note\">In the old app, go to Pantry, tap Export all data, then Copy. Paste it here.</p><textarea id=\"impjson\" rows=\"4\" placeholder=\"Paste the export here\"></textarea><div class=\"sbar\"><button class=\"btn sm tom\" data-a=\"impold\">Bring it across</button><span id=\"impmsg\" class=\"note\"></span></div></details></div>':'')+'<div class=\"pmode\">")
+rep("  case'tnew':", "  case'signout':if(window.MM)MM.signOut();return;\n  case'tnew':")
+# friendlier messages for the standalone limits
+rep("if(c==='not_granted'){", "if(c==='payment_required'){flash(PR('Your free month’s up. Head to People to keep me cooking.','Yer free month’s up, Cap’n.'));return}if(c==='not_granted'){")
+
+out = root / 'public'
+(out / 'index.html').write_text(s)
+print('built', len(s), 'bytes')

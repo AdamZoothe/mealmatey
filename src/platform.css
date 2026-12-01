@@ -1,0 +1,23 @@
+/* ===== standalone: sign-in + kitchen ===== */
+.auth{position:fixed;inset:0;z-index:100;background:linear-gradient(150deg,var(--peach),#fde6ef 50%,var(--lilac));display:grid;place-items:center;padding:24px 16px calc(24px + env(safe-area-inset-bottom,0px));overflow:auto}
+.auth[hidden]{display:none}
+body.authing{overflow:hidden}
+.authcard{width:min(420px,100%);background:#fff;border-radius:28px;padding:30px 24px 24px;text-align:center;box-shadow:0 18px 50px rgba(58,46,53,.12)}
+.authlogo{width:104px;height:104px;margin:-4px auto 6px;display:block}
+.authname{font-family:Fraunces,Georgia,serif;font-variation-settings:"SOFT" 100,"WONK" 1;font-style:italic;font-weight:700;font-size:34px;margin:0 0 10px}
+.authlead{color:var(--mut);margin:0 0 18px}
+.aform{display:grid;gap:10px}
+.aform input{width:100%;text-align:center;font-size:18px}
+#acode{letter-spacing:.3em;font-size:24px;font-weight:800}
+.aform .btn{width:100%;min-height:50px;font-size:16px}
+.aor{color:var(--mut);margin:14px 0;font-size:14px}
+.alink{margin-top:14px;background:none;border:0;color:var(--mut);font:700 14px Figtree,sans-serif;text-decoration:underline;cursor:pointer;min-height:40px}
+.authmsg{margin:12px 0 0;color:var(--tomd);font-weight:700;min-height:1em}
+.kit{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;background:var(--mint);border-radius:18px;padding:14px 16px;margin:0 0 14px}
+.kit>div{flex:1;min-width:200px}
+.kit b{font-size:17px}
+.kcode{font:800 20px/1 Figtree,sans-serif;letter-spacing:.18em;background:#fff;border-radius:12px;padding:10px 14px;user-select:all}
+
+.impold{flex-basis:100%;margin-top:4px}
+.impold summary{min-height:36px;font-size:15px}
+.impold textarea{width:100%;margin-top:6px;font-size:14px}

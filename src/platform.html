@@ -1,0 +1,137 @@
+<div id="auth" class="auth" hidden>
+  <div class="authcard">
+    <svg class="authlogo" viewBox="0 0 120 120" aria-hidden="true"><use href="#mm-logo"/></svg>
+    <h1 class="authname">Meal Matey</h1>
+    <div id="authbody"></div>
+    <p id="authmsg" class="authmsg" role="status" aria-live="polite"></p>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+{
+const CFG={url:'__SUPABASE_URL__',key:'__SUPABASE_ANON_KEY__'};
+const $a=s=>document.querySelector(s);
+const escA=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let sb=null;
+try{sb=supabase.createClient(CFG.url,CFG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}})}catch(e){console.error(e)}
+const MM=window.MM={sb,household:null,email:'',signOut:async()=>{await sb.auth.signOut();location.reload()}};
+let resolveReady;const ready=new Promise(r=>resolveReady=r);
+const uidA=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+
+/* ---------- database layer: same API the app already uses ---------- */
+let DB=null;
+function makeDb(hid){
+  const cache=new Map(),listeners=new Set();
+  const snapDoc=p=>({id:p.split('/').pop(),exists:cache.has(p),data:()=>cache.has(p)?JSON.parse(JSON.stringify(cache.get(p))):undefined,metadata:{fromCache:false,hasPendingWrites:false}});
+  const inCol=(c,p)=>p.startsWith(c+'/')&&p.split('/').length===c.split('/').length+1;
+  const colSnap=c=>{const docs=[...cache.keys()].filter(p=>inCol(c,p)).sort().map(snapDoc);return{docs,size:docs.length,empty:!docs.length,metadata:{fromCache:false,hasPendingWrites:false},docChanges:()=>[]}};
+  const notify=p=>listeners.forEach(l=>{try{if(l.t==='d'&&l.k===p)l.cb(snapDoc(p));else if(l.t==='c'&&inCol(l.k,p))l.cb(colSnap(l.k))}catch(e){console.error(e)}});
+  const load=sb.from('docs').select('path,data').eq('household_id',hid).then(({data,error})=>{if(error)throw error;(data||[]).forEach(r=>cache.set(r.path,r.data))});
+  sb.channel('docs-'+hid).on('postgres_changes',{event:'*',schema:'public',table:'docs',filter:'household_id=eq.'+hid},pl=>{
+    if(pl.eventType==='DELETE'){const p=pl.old&&pl.old.path;if(p&&cache.has(p)){cache.delete(p);notify(p)}return}
+    const r=pl.new;if(!r||!r.path)return;if(JSON.stringify(cache.get(r.path))!==JSON.stringify(r.data)){cache.set(r.path,r.data);notify(r.path)}
+  }).subscribe();
+  const fail=e=>({code:'unavailable',message:(e&&e.message)||String(e)});
+  const doc=path=>({id:path.split('/').pop(),path,
+    get:async()=>{await load;return snapDoc(path)},
+    set:async d=>{cache.set(path,JSON.parse(JSON.stringify(d)));notify(path);const {error}=await sb.from('docs').upsert({household_id:hid,path,data:d,updated_at:new Date().toISOString()});if(error)throw fail(error)},
+    update:async d=>{if(!cache.has(path))throw{code:'invalid_argument',message:'missing'};const m=Object.assign({},cache.get(path),d);return doc(path).set(m)},
+    delete:async()=>{cache.delete(path);notify(path);const {error}=await sb.from('docs').delete().eq('household_id',hid).eq('path',path);if(error)throw fail(error)},
+    onSnapshot:(cb,err)=>{const l={t:'d',k:path,cb};listeners.add(l);load.then(()=>cb(snapDoc(path))).catch(e=>err&&err(fail(e)));return()=>listeners.delete(l)},
+    collection:sub=>coll(path+'/'+sub)});
+  const coll=c=>({path:c,doc:id=>doc(c+'/'+(id||uidA())),add:async d=>{const r=doc(c+'/'+uidA());await r.set(d);return r},
+    get:async()=>{await load;return colSnap(c)},
+    onSnapshot:(cb,err)=>{const l={t:'c',k:c,cb};listeners.add(l);load.then(()=>cb(colSnap(c))).catch(e=>err&&err(fail(e)));return()=>listeners.delete(l)},
+    where(){return this},orderBy(){return this},limit(){return this}});
+  return{doc,collection:coll};
+}
+
+/* ---------- Claude, via the server-side function holding the API key ---------- */
+async function callClaude(body){
+  const {data,error}=await sb.functions.invoke('claude',{body});
+  if(error){let code='unavailable',message=error.message;try{const j=await error.context.json();code=j.code||code;message=j.message||message}catch(e){}throw{code,message}}
+  return data;
+}
+function makeSample(){
+  async function sample(input,opts={}){
+    const messages=typeof input==='string'?[{role:'user',content:input}]:input.map(m=>({role:m.role,content:m.content}));
+    const tools=(opts.tools||[]).map(t=>({name:t.name,description:t.description,input_schema:t.inputSchema||{type:'object',properties:{}}}));
+    for(let turn=0;turn<6;turn++){
+      const res=await callClaude({messages,tools,tier:opts.modelTier||'default',kind:opts.kind||'chat'});
+      const text=(res.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('');
+      if(opts.onText&&text){try{opts.onText({text,delta:text})}catch(e){}}
+      const uses=(res.content||[]).filter(b=>b.type==='tool_use');
+      if(res.stop_reason!=='tool_use'||!uses.length)return{text,truncated:res.stop_reason==='max_tokens'};
+      messages.push({role:'assistant',content:res.content});
+      const results=[];
+      for(const u of uses){const t=(opts.tools||[]).find(x=>x.name===u.name);try{const out=t?await t.execute(u.input):{error:'unknown tool'};results.push({type:'tool_result',tool_use_id:u.id,content:JSON.stringify(out??{ok:true})})}catch(e){results.push({type:'tool_result',tool_use_id:u.id,content:String(e&&e.message||e),is_error:true})}}
+      messages.push({role:'user',content:results});
+    }
+    return{text:'',truncated:true};
+  }
+  sample.json=async(input,opts={})=>{
+    const ask=typeof input==='string'?input+'\n\nReply with the JSON only: no prose, no code fences.':input;
+    const r=await sample(ask,Object.assign({},opts,{kind:'json'}));
+    let t=(r.text||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/```\s*$/,'');
+    const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a>=0&&b>a)t=t.slice(a,b+1);
+    try{return JSON.parse(t)}catch(e){throw{code:'unavailable',message:'Could not read the reply'}}
+  };
+  sample.limits=async()=>({images:false});
+  return sample;
+}
+let SAMPLE=null;
+window.claude={use:async name=>{const h=await ready;if(!h)return null;if(name==='db')return DB||(DB=makeDb(h.id));if(name==='sample')return SAMPLE||(SAMPLE=makeSample());return null}};
+
+/* ---------- sign-in and kitchen set-up ---------- */
+const box=()=>$a('#authbody'),msg=t=>{$a('#authmsg').textContent=t||''};
+function showAuth(html){$a('#auth').hidden=false;document.body.classList.add('authing');box().innerHTML=html;msg('');const f=box().querySelector('input');if(f)setTimeout(()=>f.focus(),50)}
+function hideAuth(){$a('#auth').hidden=true;document.body.classList.remove('authing')}
+function signInView(){showAuth('<p class="authlead">Ahoy. Pop your email in and I’ll send you a code to sign in.</p><form id="af1" class="aform"><input id="aemail" type="email" autocomplete="email" inputmode="email" required placeholder="you@example.com" aria-label="Email" value="'+escA(MM.email)+'"><button class="btn tom" type="submit">Send me a code</button></form>')}
+function codeView(){showAuth('<p class="authlead">I’ve emailed a 6-digit code to <b>'+escA(MM.email)+'</b>. Type it here, or tap the link in the email on this device.</p><form id="af2" class="aform"><input id="acode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required placeholder="123456" aria-label="Six-digit code"><button class="btn tom" type="submit">Sign in</button></form><button class="alink" data-a="back">Use a different email</button>')}
+function onboardView(){showAuth('<p class="authlead">You’re in. Set up your kitchen, or join one someone’s shared with you.</p><form id="af3" class="aform"><input id="akname" type="text" required placeholder="e.g. The Hignell galley" aria-label="Kitchen name" value="My kitchen"><button class="btn tom" type="submit">Start my kitchen</button></form><p class="aor">or</p><form id="af4" class="aform"><input id="ajoin" type="text" required placeholder="Invite code" aria-label="Invite code" autocapitalize="characters"><button class="btn" type="submit">Join a kitchen</button></form><button class="alink" data-a="out">Sign out</button>')}
+let afterBusy=false;
+async function afterLogin(){
+  if(afterBusy||MM.household)return;afterBusy=true;
+  try{
+    const {data:{user}}=await sb.auth.getUser();MM.email=(user&&user.email)||MM.email;
+    const {data,error}=await sb.from('members').select('household_id,households(id,name,invite_code,comp,plan,trial_ends)').limit(1);
+    if(error)throw error;
+    if(data&&data.length&&data[0].households){MM.household=data[0].households;hideAuth();resolveReady(MM.household)}
+    else onboardView();
+  }catch(e){console.error(e);showAuth('<p class="authlead">I couldn’t reach your kitchen. Check your connection and try again.</p><button class="btn tom" data-a="retry">Try again</button>')}
+  afterBusy=false;
+}
+document.addEventListener('submit',async e=>{
+  const f=e.target;if(!f.id||!f.id.startsWith('af'))return;e.preventDefault();const btn=f.querySelector('button');btn.disabled=true;msg('');
+  try{
+    if(f.id==='af1'){MM.email=$a('#aemail').value.trim();const {error}=await sb.auth.signInWithOtp({email:MM.email,options:{emailRedirectTo:location.origin+'/',shouldCreateUser:true}});if(error)throw error;codeView()}
+    else if(f.id==='af2'){const {error}=await sb.auth.verifyOtp({email:MM.email,token:$a('#acode').value.trim(),type:'email'});if(error)throw error;await afterLogin()}
+    else if(f.id==='af3'){const {error}=await sb.rpc('create_household',{p_name:$a('#akname').value.trim()||'My kitchen'});if(error)throw error;await afterLogin()}
+    else if(f.id==='af4'){const {error}=await sb.rpc('join_household',{p_code:$a('#ajoin').value.trim().toUpperCase()});if(error)throw error;await afterLogin()}
+  }catch(err){msg(/rate|seconds/i.test(err.message||'')?'Hang on a minute before asking for another code.':/invalid|expired/i.test(err.message||'')?'That code didn’t work. Check it, or ask for a new one.':/not found|no kitchen/i.test(err.message||'')?'I don’t recognise that invite code.':'Something went wrong: '+(err.message||'try again'))}
+  btn.disabled=false;
+});
+document.addEventListener('click',e=>{const a=e.target.closest('[data-a]');if(!a)return;if(a.dataset.a==='back')signInView();else if(a.dataset.a==='out')MM.signOut();else if(a.dataset.a==='retry')afterLogin()});
+if(!sb){document.addEventListener('DOMContentLoaded',()=>showAuth('<p class="authlead">Meal Matey isn’t configured yet.</p>'))}
+else{
+  sb.auth.onAuthStateChange((ev,s)=>{if(s&&(ev==='SIGNED_IN'||ev==='INITIAL_SESSION'))setTimeout(afterLogin,0);else if(ev==='INITIAL_SESSION'&&!s)signInView();else if(ev==='SIGNED_OUT')signInView()});
+}
+/* ---------- one-off move from the Claude version ---------- */
+MM.importOld=async text=>{
+  let d;try{d=JSON.parse(text)}catch(e){throw new Error('That doesn’t look like a Meal Matey export.')}
+  if(!d||!(d.app||'').startsWith('meal-mate'))throw new Error('That doesn’t look like a Meal Matey export.');
+  const db=DB||(DB=makeDb(MM.household.id));const w=[];
+  if(d.settings)w.push(['kitchen/settings',d.settings]);
+  if(Array.isArray(d.pantry))w.push(['kitchen/pantry',{items:d.pantry}]);
+  if(Array.isArray(d.log))w.push(['kitchen/log',{entries:d.log}]);
+  (d.recipes||[]).forEach(r=>{if(r&&r.id){const x=Object.assign({},r);delete x.id;w.push(['recipes/'+String(r.id).replace(/[^A-Za-z0-9_.~:@+-]/g,''),x])}});
+  (d.plans||[]).forEach(pl=>{if(pl&&/^\d{4}-\d{2}-\d{2}$/.test(pl.week||''))w.push(['plans/'+pl.week,pl])});
+  for(const [path,data] of w)await db.doc(path).set(data);
+  return w.length;
+};
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-a="impold"]');if(!b)return;const t=document.getElementById('impjson');const tst=document.getElementById('toast');const m={set textContent(v){tst.textContent=v;tst.style.display='block'}};b.disabled=true;m.textContent='Bringing it across…';
+  try{const n=await MM.importOld(t.value.trim());m.textContent='Done: '+n+' items moved. Reloading…';setTimeout(()=>location.reload(),900)}catch(err){m.textContent=err.message||'That didn’t work.';b.disabled=false}});
+/* ---------- installable app ---------- */
+if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
+}
+</script>
