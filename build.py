@@ -29,6 +29,11 @@ rep('<title>Meal Matey</title>', '<title>Meal Matey</title>\n'
     '<meta name="description" content="Your kitchen mate: plans the week around everyone you cook for.">\n'
     '<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">\n'
     '<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">')
+# Cloudflare Web Analytics: cookieless, so no consent banner. Token lives in src/site.json (public, not a secret).
+import json as _json, os as _os
+_site = _json.load(open(_os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'src', 'site.json')))
+if _site.get('cf_beacon_token'):
+    rep('</body>', '<script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon=\'{"token":"' + _site['cf_beacon_token'] + '"}\'></script>\n</body>')
 rep('</style></head>', css + '</style></head>')
 # platform layer goes in before the app script so window.claude exists when the app boots
 anchor = '<script>\n{\nconst $=s=>document.querySelector(s);'
