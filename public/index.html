@@ -431,6 +431,13 @@ body.authing{overflow:hidden}
 .impold{flex-basis:100%;margin-top:4px}
 .impold summary{min-height:36px;font-size:15px}
 .impold textarea{width:100%;margin-top:6px;font-size:14px}
+
+#mmai{flex-basis:100%;background:#fff;border-radius:14px;padding:12px 14px}
+#mmai b{font-size:16px}
+.aiform summary{min-height:36px;font-size:15px;cursor:pointer}
+.airow{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.airow select{flex:0 0 auto;min-height:40px;border-radius:10px}
+.airow input{flex:1;min-width:180px;min-height:40px;font-size:15px}
 </style></head><body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
 <clipPath id="pc"><circle cx="50" cy="50" r="36.5"/></clipPath>
@@ -583,7 +590,7 @@ window.claude={use:async name=>{const h=await ready;if(!h)return null;if(name===
 const box=()=>$a('#authbody'),msg=t=>{$a('#authmsg').textContent=t||''};
 function showAuth(html){$a('#auth').hidden=false;document.body.classList.add('authing');box().innerHTML=html;msg('');const f=box().querySelector('input');if(f)setTimeout(()=>f.focus(),50)}
 function hideAuth(){$a('#auth').hidden=true;document.body.classList.remove('authing')}
-function signInView(){showAuth('<p class="authlead">Ahoy. Pop your email in and I’ll send you a code to sign in.</p><form id="af1" class="aform"><input id="aemail" type="email" autocomplete="email" inputmode="email" required placeholder="you@example.com" aria-label="Email" value="'+escA(MM.email)+'"><button class="btn tom" type="submit">Send me a code</button></form>')}
+function signInView(){showAuth('<p class="authlead">Ahoy. Sign in or create an account: pop your email in and I’ll send you a code. New here? The same code sets you up.</p><form id="af1" class="aform"><input id="aemail" type="email" autocomplete="email" inputmode="email" required placeholder="you@example.com" aria-label="Email" value="'+escA(MM.email)+'"><button class="btn tom" type="submit">Send me a code</button></form>')}
 function codeView(){showAuth('<p class="authlead">I’ve emailed a 6-digit code to <b>'+escA(MM.email)+'</b>. Type it here, or tap the link in the email on this device.</p><form id="af2" class="aform"><input id="acode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required placeholder="123456" aria-label="Six-digit code"><button class="btn tom" type="submit">Sign in</button></form><button class="alink" data-a="back">Use a different email</button>')}
 function onboardView(){showAuth('<p class="authlead">You’re in. Set up your kitchen, or join one someone’s shared with you.</p><form id="af3" class="aform"><input id="akname" type="text" required placeholder="e.g. The Hignell galley" aria-label="Kitchen name" value="My kitchen"><button class="btn tom" type="submit">Start my kitchen</button></form><p class="aor">or</p><form id="af4" class="aform"><input id="ajoin" type="text" required placeholder="Invite code" aria-label="Invite code" autocapitalize="characters"><button class="btn" type="submit">Join a kitchen</button></form><button class="alink" data-a="out">Sign out</button>')}
 let afterBusy=false;
@@ -629,6 +636,35 @@ MM.importOld=async text=>{
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-a="impold"]');if(!b)return;const t=document.getElementById('impjson');const tst=document.getElementById('toast');const m={set textContent(v){tst.textContent=v;tst.style.display='block'}};b.disabled=true;m.textContent='Bringing it across…';
   try{const n=await MM.importOld(t.value.trim());m.textContent='Done: '+n+' items moved. Reloading…';setTimeout(()=>location.reload(),900)}catch(err){m.textContent=err.message||'That didn’t work.';b.disabled=false}});
 /* ---------- installable app ---------- */
+
+/* ---- Your AI: bring your own key ---- */
+const AIP={anthropic:['Claude (Anthropic)','https://console.anthropic.com/settings/keys'],openai:['ChatGPT (OpenAI)','https://platform.openai.com/api-keys'],google:['Gemini (Google)','https://aistudio.google.com/apikey']};
+let aiS=null,aiBusy=false;
+async function aiCall(body){const {data,error}=await sb.functions.invoke('claude',{body});if(error){let j=null;try{j=await error.context.json()}catch{}throw new Error(j?.message||'That didn’t work. Try again.')}return data}
+async function aiLoad(){try{aiS=await aiCall({action:'ai_status'})}catch(e){aiS={err:e.message}}aiPaint()}
+function aiPaint(){const el=document.getElementById('mmai');if(!el)return;
+  if(!aiS){el.innerHTML='<p class="note">Checking your AI set-up…</p>';if(!aiBusy){aiBusy=true;aiLoad().finally(()=>aiBusy=false)}return}
+  if(aiS.err){el.innerHTML='<p class="note">'+escA(aiS.err)+'</p>';return}
+  const owner=aiS.role==='owner';let h='<b>Your AI</b>';
+  if(aiS.own){h+='<p class="note">I’m using your own '+escA(AIP[aiS.own.provider][0])+' key (ending '+escA(aiS.own.hint)+'). Meal Matey is free for this kitchen.</p>';
+    if(owner)h+='<div class="sbar"><button class="btn sm ghost" data-ai="clear">Remove key</button></div>'}
+  else{const days=aiS.trial_ends?Math.max(0,Math.ceil((new Date(aiS.trial_ends)-Date.now())/864e5)):0;
+    h+='<p class="note">'+(aiS.comp?'I’m using Meal Matey’s own AI, on the house.':aiS.plan==='active'?'I’m using Meal Matey’s own AI on your subscription.':aiS.trial_live?'Free trial on Meal Matey’s AI: '+days+' day'+(days==1?'':'s')+' left. Add your own key below and it’s free for good.':'Your free trial has ended. Add your own AI key below and carry on for free.')+'</p>'}
+  if(owner){h+='<details class="aiform"'+(aiS.own?'':' open')+'><summary>'+(aiS.own?'Use a different key':'Add your own key')+'</summary>'
+    +'<div class="airow"><select id="aiprov" aria-label="AI provider">'+Object.entries(AIP).map(([k,v])=>'<option value="'+k+'"'+(aiS.own?.provider===k?' selected':'')+'>'+v[0]+'</option>').join('')+'</select>'
+    +'<input id="aikey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your API key" aria-label="API key"></div>'
+    +'<div class="sbar"><button class="btn sm tom" data-ai="save">Check and save</button><a id="aihelp" class="note" target="_blank" rel="noopener" href="'+AIP[aiS.own?.provider||'anthropic'][1]+'">Get a key</a></div>'
+    +'<p class="note">I check the key works, then store it encrypted. Nobody can read it back, including you. Your provider bills you directly for what you use.</p><p id="aimsg" class="note"></p></details>'}
+  else h+='<p class="note">Only the kitchen’s owner can change this.</p>';
+  el.innerHTML=h}
+new MutationObserver(()=>{const el=document.getElementById('mmai');if(el&&!el.childElementCount)aiPaint()}).observe(document.body,{childList:true,subtree:true});
+document.addEventListener('change',e=>{if(e.target.id==='aiprov'){const a=document.getElementById('aihelp');if(a)a.href=AIP[e.target.value][1]}});
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-ai]');if(!b)return;const m=document.getElementById('aimsg');b.disabled=true;
+  try{if(b.dataset.ai==='save'){const key=document.getElementById('aikey').value.trim();if(!key)throw new Error('Paste a key first.');if(m)m.textContent='Checking the key…';
+      await aiCall({action:'ai_set',provider:document.getElementById('aiprov').value,key})}
+    else{if(!confirm('Remove your AI key from this kitchen?'))return;await aiCall({action:'ai_clear'})}
+    aiS=null;aiPaint()}
+  catch(err){if(m)m.textContent=err.message;else alert(err.message)}finally{b.disabled=false}});
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 }
 </script>
@@ -712,7 +748,7 @@ const RULES=()=>RULES0+(PM()?RULESP:'');
 const RULESP=' Give "tip" and "adapt" the lightest pirate flavour (the odd "aye" or "Cap’n"), never at the expense of clarity; keep the steps plain.';
 function cleanRecipe(r){if(!r||typeof r!=='object'||!r.title)return null;const ings=(Array.isArray(r.ingredients)?r.ingredients:[]).map(g=>({name:keyOf(g.name),qty:Math.max(0,Number(g.qty)||0),unit:UNITS.includes(g.unit)?g.unit:'each',pack:Number(g.pack)>0?Number(g.pack):0,aisle:AISLES.includes(g.aisle)?g.aisle:'Other'})).filter(g=>g.name);
   return{title:String(r.title).slice(0,120),summary:String(r.summary||'').slice(0,300),cuisine:String(r.cuisine||'').slice(0,40),minutes:Math.max(5,Math.round(Number(r.minutes)||45)),difficulty:Math.min(3,Math.max(1,Math.round(Number(r.difficulty)||2))),serves:Math.max(1,Number(r.serves)||2),ingredients:ings,steps:(Array.isArray(r.steps)?r.steps:[]).map(String).slice(0,14),tip:String(r.tip||'').slice(0,300),adapt:String(r.adapt||'').slice(0,500),fav:false,created:Date.now()}}
-function aiErr(e){const c=e&&e.code;if(c==='payment_required'){flash(PR('Your free month’s up. Head to People to keep me cooking.','Yer free month’s up, Cap’n.'));return}if(c==='not_granted'){S.ai=null;flash('I can’t come up with recipes without Claude access.')}else if(c==='rate_limited')flash('I’m being asked a lot right now. Give me a minute.');else flash('Sorry, I couldn’t finish that. Try again?')}
+function aiErr(e){const c=e&&e.code;if(c==='payment_required'){flash(PR('Your free month’s up. Add your own AI key on People and I’m free for good.','Yer free month’s up, Cap’n. Add yer own AI key on People.'));return}if(c==='key_invalid'){flash('Your AI key isn’t working. Check it on People.');return}if(c==='unavailable'){flash((e&&e.message)||'The AI didn’t answer. Try again.');return}if(c==='not_granted'){S.ai=null;flash('I can’t come up with recipes without Claude access.')}else if(c==='rate_limited')flash('I’m being asked a lot right now. Give me a minute.');else flash('Sorry, I couldn’t finish that. Try again?')}
 const pantryCtx=()=>S.pantry.items.filter(x=>x.qty!==0).map(x=>({name:x.name,qty:x.qty,unit:x.unit}));
 function saveRecipe(r,id){id=id||uid();S.recipes[id]=r;save('recipes/'+id,r);return id}
 
@@ -917,7 +953,7 @@ function vPeople(){const st=S.settings||defSettings(),ps=st.people;
   if(rules.length)tips.push('I’ll never break these: '+rules.join('; ')+'.');if(dis.length)tips.push('I’ll keep these off their plates: '+dis.join('; ')+'.');if(kids.length)tips.push('I’ll pitch '+(kids.length>1?'the kids’':esc(kids[0].name)+'’s')+' food at their age, or do them their own dish when the night’s aim asks for it.');
   const adv=at.filter(p=>p.adv===3);if(adv.length&&at.some(p=>p.adv===1))tips.push('I’ll still sneak something interesting in for '+(adv.length===1&&adv[0].name==='Me'?'you':who(adv))+', through sauces and sides the cautious eaters can skip.');
   return'<div class="head"><div><h2>'+PR('Who you’re cooking for','Your crew')+'</h2><p class="mut">Tell me about everyone you cook for. I use this for every idea, recipe and answer, and I save as you type.</p></div><div class="acts"><button class="btn pri" data-act="padd">Add person</button></div></div>'+
-  (window.MM&&MM.household?'<div class="kit"><div><b>'+esc(MM.household.name)+'</b><p class="note">Invite someone to this kitchen: they sign in at '+esc(location.host)+' and enter this code.</p></div><span class="kcode">'+esc(MM.household.invite_code)+'</span><button class="btn sm ghost" data-act="signout">Sign out</button><details class="impold"><summary>Moving from the old Meal Matey?</summary><p class="note">In the old app, go to Pantry, tap Export all data, then Copy. Paste it here.</p><textarea id="impjson" rows="4" placeholder="Paste the export here"></textarea><div class="sbar"><button class="btn sm tom" data-a="impold">Bring it across</button><span id="impmsg" class="note"></span></div></details></div>':'')+'<div class="pmode"><svg class="pmlogo" viewBox="0 0 120 120" aria-hidden="true"><use href="#mm-logo"/></svg><div><b>Pirate mode</b><p class="note">Old-print headings, parchment colours and a light pirate accent from me. Tap again to switch back.</p></div><button class="sw" role="switch" data-act="pirate" aria-checked="'+PM()+'" aria-label="Pirate mode"><span></span></button></div>'+
+  (window.MM&&MM.household?'<div class="kit"><div><b>'+esc(MM.household.name)+'</b><p class="note">Invite someone to this kitchen: they sign in at '+esc(location.host)+' and enter this code.</p></div><span class="kcode">'+esc(MM.household.invite_code)+'</span><button class="btn sm ghost" data-act="signout">Sign out</button><div id="mmai"></div><details class="impold"><summary>Moving from the old Meal Matey?</summary><p class="note">In the old app, go to Pantry, tap Export all data, then Copy. Paste it here.</p><textarea id="impjson" rows="4" placeholder="Paste the export here"></textarea><div class="sbar"><button class="btn sm tom" data-a="impold">Bring it across</button><span id="impmsg" class="note"></span></div></details></div>':'')+'<div class="pmode"><svg class="pmlogo" viewBox="0 0 120 120" aria-hidden="true"><use href="#mm-logo"/></svg><div><b>Pirate mode</b><p class="note">Old-print headings, parchment colours and a light pirate accent from me. Tap again to switch back.</p></div><button class="sw" role="switch" data-act="pirate" aria-checked="'+PM()+'" aria-label="Pirate mode"><span></span></button></div>'+
   '<div class="cols"><div class="pgrid">'+cards+'</div><aside class="panel"><h3>'+PR('How I’ll cook for this lot','How I’ll feed this crew')+'</h3>'+(tips.length?'<ul class="tips">'+tips.map(t=>'<li>'+t+'</li>').join('')+'</ul>':'<p class="mut" style="margin-top:8px">Fill in spice, dislikes and diets and I’ll work out the trade-offs here.</p>')+'<p class="note" style="margin-top:12px">I treat diets and allergies as hard rules, keep dislikes off that person’s plate, and use likes, spice and eating style to decide what to suggest.</p></aside></div>'}
 function chatH(s){if(!S.ai)return'';const c=S.chat&&S.chat.rid===s.id?S.chat:{msgs:[]};const n=c.msgs.length;
   return'<section class="chat"><h3>Ask me about this recipe</h3><p class="note" style="margin-top:4px">What something means, what you can swap, how to get ahead. If you want the recipe changed, just say and I’ll do it.</p>'+

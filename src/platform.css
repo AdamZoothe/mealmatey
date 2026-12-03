@@ -21,3 +21,10 @@ body.authing{overflow:hidden}
 .impold{flex-basis:100%;margin-top:4px}
 .impold summary{min-height:36px;font-size:15px}
 .impold textarea{width:100%;margin-top:6px;font-size:14px}
+
+#mmai{flex-basis:100%;background:#fff;border-radius:14px;padding:12px 14px}
+#mmai b{font-size:16px}
+.aiform summary{min-height:36px;font-size:15px;cursor:pointer}
+.airow{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+.airow select{flex:0 0 auto;min-height:40px;border-radius:10px}
+.airow input{flex:1;min-width:180px;min-height:40px;font-size:15px}

@@ -35,10 +35,10 @@ anchor = '<script>\n{\nconst $=s=>document.querySelector(s);'
 rep(anchor, platform + anchor)
 # kitchen panel (invite code, sign out) on the People tab
 rep("'<div class=\"pmode\">",
-    "(window.MM&&MM.household?'<div class=\"kit\"><div><b>'+esc(MM.household.name)+'</b><p class=\"note\">Invite someone to this kitchen: they sign in at '+esc(location.host)+' and enter this code.</p></div><span class=\"kcode\">'+esc(MM.household.invite_code)+'</span><button class=\"btn sm ghost\" data-act=\"signout\">Sign out</button><details class=\"impold\"><summary>Moving from the old Meal Matey?</summary><p class=\"note\">In the old app, go to Pantry, tap Export all data, then Copy. Paste it here.</p><textarea id=\"impjson\" rows=\"4\" placeholder=\"Paste the export here\"></textarea><div class=\"sbar\"><button class=\"btn sm tom\" data-a=\"impold\">Bring it across</button><span id=\"impmsg\" class=\"note\"></span></div></details></div>':'')+'<div class=\"pmode\">")
+    "(window.MM&&MM.household?'<div class=\"kit\"><div><b>'+esc(MM.household.name)+'</b><p class=\"note\">Invite someone to this kitchen: they sign in at '+esc(location.host)+' and enter this code.</p></div><span class=\"kcode\">'+esc(MM.household.invite_code)+'</span><button class=\"btn sm ghost\" data-act=\"signout\">Sign out</button><div id=\"mmai\"></div><details class=\"impold\"><summary>Moving from the old Meal Matey?</summary><p class=\"note\">In the old app, go to Pantry, tap Export all data, then Copy. Paste it here.</p><textarea id=\"impjson\" rows=\"4\" placeholder=\"Paste the export here\"></textarea><div class=\"sbar\"><button class=\"btn sm tom\" data-a=\"impold\">Bring it across</button><span id=\"impmsg\" class=\"note\"></span></div></details></div>':'')+'<div class=\"pmode\">")
 rep("  case'tnew':", "  case'signout':if(window.MM)MM.signOut();return;\n  case'tnew':")
 # friendlier messages for the standalone limits
-rep("if(c==='not_granted'){", "if(c==='payment_required'){flash(PR('Your free month’s up. Head to People to keep me cooking.','Yer free month’s up, Cap’n.'));return}if(c==='not_granted'){")
+rep("if(c==='not_granted'){", "if(c==='payment_required'){flash(PR('Your free month’s up. Add your own AI key on People and I’m free for good.','Yer free month’s up, Cap’n. Add yer own AI key on People.'));return}if(c==='key_invalid'){flash('Your AI key isn’t working. Check it on People.');return}if(c==='unavailable'){flash((e&&e.message)||'The AI didn’t answer. Try again.');return}if(c==='not_granted'){")
 
 out = root / 'public'
 (out / 'index.html').write_text(s)
