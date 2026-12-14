@@ -66,10 +66,13 @@ async function callOpenAI(key: string, model: string, maxTokens: number, message
         .map((b: Any) => ({ id: b.id, type: "function", function: { name: b.name, arguments: JSON.stringify(b.input ?? {}) } }));
       msgs.push({ role: "assistant", content: text || null, ...(calls.length ? { tool_calls: calls } : {}) });
     } else {
+      const parts: Any[] = [];
       for (const b of m.content) {
         if (b.type === "tool_result") msgs.push({ role: "tool", tool_call_id: b.tool_use_id, content: blockText(b.content) });
-        else if (b.type === "text") msgs.push({ role: "user", content: b.text });
+        else if (b.type === "text") parts.push({ type: "text", text: b.text });
+        else if (b.type === "image" && b.source?.type === "base64") parts.push({ type: "image_url", image_url: { url: `data:${b.source.media_type};base64,${b.source.data}` } });
       }
+      if (parts.length) msgs.push({ role: "user", content: parts.length === 1 && parts[0].type === "text" ? parts[0].text : parts });
     }
   }
   const body: Any = { model, messages: msgs, max_completion_tokens: maxTokens };
@@ -105,6 +108,7 @@ async function callGoogle(key: string, model: string, maxTokens: number, message
     const parts: Any[] = [];
     for (const b of m.content) {
       if (b.type === "text") parts.push({ text: b.text });
+      else if (b.type === "image" && b.source?.type === "base64") parts.push({ inlineData: { mimeType: b.source.media_type, data: b.source.data } });
       else if (b.type === "tool_use") { idToName[b.id] = b.name; parts.push({ functionCall: { name: b.name, args: b.input ?? {} } }); }
       else if (b.type === "tool_result") parts.push({ functionResponse: { name: idToName[b.tool_use_id] ?? "tool", response: { result: typeof b.content === "string" ? safeJson(b.content) : b.content } } });
     }
@@ -211,7 +215,7 @@ Deno.serve(async (req) => {
 
   const tier = body.tier === "quick" ? "quick" : "default";
   const model = MODELS[provider][tier];
-  const maxTokens = Math.min(Number(body.max_tokens) || (tier === "quick" ? 2000 : 8000), 12000);
+  const maxTokens = Math.min(Number(body.max_tokens) || (tier === "quick" ? 2000 : 8000), 16000);
   const tools = Array.isArray(body.tools) ? body.tools : [];
 
   let out: Result;

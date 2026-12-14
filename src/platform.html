@@ -52,12 +52,23 @@ async function callClaude(body){
   if(error){let code='unavailable',message=error.message;try{const j=await error.context.json();code=j.code||code;message=j.message||message}catch(e){}throw{code,message}}
   return data;
 }
+// Recover what we can from JSON that was cut off mid-reply: keep every complete item, close the brackets.
+function repairJson(t){if(!t)return null;
+  for(let end=t.length;end>0;end=t.lastIndexOf('}',end-1)){
+    const part=t.slice(0,end+1);const st=[];let q=false,esc=false;
+    for(const ch of part){if(q){if(esc)esc=false;else if(ch==='\\')esc=true;else if(ch==='"')q=false;continue}
+      if(ch==='"')q=true;else if(ch==='{'||ch==='[')st.push(ch);else if(ch==='}'||ch===']')st.pop()}
+    if(q)continue;const close=st.reverse().map(c=>c==='{'?'}':']').join('');
+    try{return JSON.parse(part.replace(/,\s*$/,'')+close)}catch(e){}
+    if(end<=0)break}
+  return null}
 function makeSample(){
   async function sample(input,opts={}){
     const messages=typeof input==='string'?[{role:'user',content:input}]:input.map(m=>({role:m.role,content:m.content}));
     const tools=(opts.tools||[]).map(t=>({name:t.name,description:t.description,input_schema:t.inputSchema||{type:'object',properties:{}}}));
     for(let turn=0;turn<6;turn++){
-      const res=await callClaude({messages,tools,tier:opts.modelTier||'default',kind:opts.kind||'chat'});
+      const tier=opts.modelTier==='quick'?'quick':'default';
+      const res=await callClaude({messages,tools,tier,kind:opts.kind||'chat',max_tokens:opts.kind==='json'?(tier==='quick'?8000:16000):(tier==='quick'?2000:4000)});
       const text=(res.content||[]).filter(b=>b.type==='text').map(b=>b.text).join('');
       if(opts.onText&&text){try{opts.onText({text,delta:text})}catch(e){}}
       const uses=(res.content||[]).filter(b=>b.type==='tool_use');
@@ -74,7 +85,9 @@ function makeSample(){
     const r=await sample(ask,Object.assign({},opts,{kind:'json'}));
     let t=(r.text||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/```\s*$/,'');
     const a=t.indexOf('{'),b=t.lastIndexOf('}');if(a>=0&&b>a)t=t.slice(a,b+1);
-    try{return JSON.parse(t)}catch(e){throw{code:'unavailable',message:'Could not read the reply'}}
+    try{return JSON.parse(t)}catch(e){}
+    const fixed=repairJson((r.text||'').slice((r.text||'').indexOf('{')));if(fixed)return fixed;
+    throw{code:'unavailable',message:'Could not read the reply'}
   };
   sample.limits=async()=>({images:false});
   return sample;

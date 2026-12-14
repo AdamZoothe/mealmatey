@@ -159,6 +159,7 @@ body.hastimers .sheet{padding-bottom:130px}
 .ib{width:40px;height:40px;border-radius:10px;border:1.5px solid var(--line);background:transparent;color:var(--ink);cursor:pointer;font:700 14px Figtree,sans-serif}
 .ib.on{background:var(--corn);border-color:var(--corn);color:#1c1a17}
 .form{display:grid;gap:10px}
+.snap{position:relative;background:var(--mint);border-color:transparent;justify-self:start}.snap.off{opacity:.5;pointer-events:none}.snap svg{width:18px;height:18px}
 .addrow{display:grid;grid-template-columns:minmax(0,1fr) 90px 84px;gap:8px}
 .addrow .wide{grid-column:1/3}
 .log{list-style:none;padding:0;margin:8px 0 0}
@@ -446,7 +447,7 @@ body.pirate .tabs{background:rgba(251,244,230,.94)}
 <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.8M9.5 2.8h5"/></symbol>
 <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="18.5" cy="12" r="1.3"/></symbol>
 <symbol id="i-spark" viewBox="0 0 24 24"><path d="M11 3.5l1.7 4.4 4.4 1.7-4.4 1.7L11 15.7l-1.7-4.4-4.4-1.7 4.4-1.7zM18 14.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/></symbol>
-<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-cam" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></symbol>
 <symbol id="i-chl" viewBox="0 0 24 24"><path d="M14.5 6l-6 6 6 6"/></symbol>
 <symbol id="i-chr" viewBox="0 0 24 24"><path d="M9.5 6l6 6-6 6"/></symbol>
 <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4.2l2.8 1.8"/></symbol>
@@ -549,7 +550,11 @@ const pantryCtx=()=>S.pantry.items.filter(x=>x.qty!==0).map(x=>({name:x.name,qty
 function saveRecipe(r,id){id=id||uid();S.recipes[id]=r;save('recipes/'+id,r);return id}
 
 async function gen(idxs){
-  if(!S.ai||!S.plan)return;idxs=idxs.filter(i=>!S.busy.has(i));if(!idxs.length)return;
+  if(!S.ai||!S.plan)return;idxs=idxs.filter(i=>!S.busy.has(i));if(!idxs.length)return;idxs.forEach(i=>S.busy.add(i));render();
+  for(let k=0;k<idxs.length;k+=2){if(!(await gen1(idxs.slice(k,k+2)))){idxs.slice(k+2).forEach(i=>S.busy.delete(i));render();break}}
+}
+async function gen1(idxs){let ok=true;
+  if(!S.ai||!S.plan)return false;
   const wk=S.plan.week;idxs.forEach(i=>S.busy.add(i));render();
   const P=S.plan,month=Date.now()-28*864e5,ppl=(S.settings||defSettings()).people;
   const req=idxs.map(i=>{const d=P.days[i];return{day:i,weekday:DAYS[i],maxMinutes:d.minutes,difficulty:d.diff,eaters:ppl.filter(p=>d.people.includes(p.id)).map(profile),extraGuests:d.guests||0,aim:d.note||''}});
@@ -562,8 +567,8 @@ async function gen(idxs){
       (Array.isArray(x.dishes)?x.dishes:[]).slice(0,3).forEach(y=>{let id=null;if(y.reuse&&S.recipes[y.reuse])id=y.reuse;else{const r=cleanRecipe(y.recipe);if(r)id=saveRecipe(r)}if(!id)return;
         const f=(Array.isArray(y.for)?y.for:[]).map(n=>{const p=ppl.find(p=>p.name.toLowerCase()===String(n).toLowerCase().trim());return p&&p.id}).filter(Boolean);nd.push({id,for:f.length?f:null,cooked:false,used:null})});
       if(nd.length)d.dishes=d.dishes.filter(y=>y.cooked).concat(nd)});savePlan()}
-  }catch(e){aiErr(e)}
-  idxs.forEach(i=>S.busy.delete(i));render();
+  }catch(e){aiErr(e);ok=false}
+  idxs.forEach(i=>S.busy.delete(i));render();return ok;
 }
 function cnCtx(){const ppl=(S.settings||defSettings()).people,ids=S.cnp||ppl.filter(p=>p.usual).map(p=>p.id),eaters=ppl.filter(p=>ids.includes(p.id));return{ids,eaters,base:Math.max(1,Math.ceil(eaters.reduce((a,p)=>a+p.portion,0)+(S.cng||0)))}}
 async function cookNow(more){const c=S.sheet&&S.sheet.type==='ideas'?S.sheet:null;const txt=c?c.ask:(S.drafts.cn||'').trim();if(!txt||!S.ai)return;
@@ -605,6 +610,16 @@ async function quickPantry(){const txt=(S.drafts.qp||'').trim();if(!txt||!S.ai)r
     const items=out&&Array.isArray(out.items)?out.items:[];items.forEach(x=>{if(!x||!x.name)return;const q=x.qty==null?null:Number(x.qty)||null;padd(x.name,q,UNITS.includes(x.unit)?x.unit:'each',x.aisle,x.staple,!!x.assumed)});
     if(items.length){logAdd({type:'add',text:'Added '+items.length+' items to the pantry'});savePantry();saveLog();S.drafts.qp='';flash(PR('Got it, added ','Aye! Stowed ')+items.length+' thing'+(items.length===1?'':'s'))}else flash('I couldn’t make sense of that. Try listing the items?')
   }catch(e){aiErr(e)}S.working='';render()}
+function shrinkPhoto(file){return new Promise((ok,bad)=>{const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{const k=Math.min(1,1400/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);ok(c.toDataURL('image/jpeg',.82).split(',')[1])};im.onerror=()=>{URL.revokeObjectURL(u);bad(new Error('img'))};im.src=u})}
+async function photoPantry(files){files=[...files].slice(0,4);if(!files.length||!S.ai)return;S.working='photo';render();
+  try{const imgs=[];for(const f of files)imgs.push(await shrinkPhoto(f));
+    const ask='These are photos of a cook’s fridge, freezer or cupboards. List the food and drink you can actually see, as a short note he can check before adding it to his pantry app. Give a rough amount when you can judge it (e.g. "half a bag of spinach", "2 red peppers", "about 400 g cheddar", "1 jar of pesto"). Skip anything you cannot identify with reasonable confidence, and skip non-food items. Merge duplicates across photos. UK names (courgette, coriander, double cream).\nReply with JSON only: {"note":"comma-separated list","unsure":"short comma-separated list of things you could not quite make out, or empty"}';
+    const out=await S.ai.json([{role:'user',content:imgs.map(d=>({type:'image',source:{type:'base64',media_type:'image/jpeg',data:d}})).concat([{type:'text',text:ask}])}],{modelTier:'default'});
+    const note=out&&typeof out.note==='string'?out.note.trim():'';
+    if(!note)flash('I couldn’t spot any food in that. Try a brighter, closer photo?');
+    else{S.drafts.qp=((S.drafts.qp||'').trim()?S.drafts.qp.trim()+', ':'')+note;S.photoNote=out.unsure?String(out.unsure).slice(0,300):'';flash(PR('Here’s what I spotted. Check it, then tap Add to pantry','Here be what I spied, Cap’n. Check it, then stow it'))}
+  }catch(e){if(e&&e.code)aiErr(e);else flash('I couldn’t open that photo. Try another?')}
+  S.working='';render()}
 async function importRecipe(){const url=(S.drafts.iu||'').trim(),txt=(S.drafts.it||'').trim();if(!txt||!S.ai)return;S.working='imp';render();
   try{const out=await S.ai.json('Convert this recipe, copied from '+(url||'a website')+', into structured JSON. Keep the author’s method but tidy the wording.\nRecipe text: '+JSON.stringify(txt.slice(0,20000))+'\nExisting pantry names: '+JSON.stringify(S.pantry.items.map(x=>x.name))+'\n'+RULES()+'\nReturn JSON only: {"recipe":'+RS+'} or {"error":string} if the text is not a recipe.',{modelTier:'default'});
     const r=cleanRecipe(out&&out.recipe);if(!r){flash(out&&out.error?String(out.error).slice(0,120):'That doesn’t look like a recipe to me.')}else{if(url)r.source=url;const id=saveRecipe(r);S.drafts.iu='';S.drafts.it='';S.sheet={type:'recipe',id,day:null};flash(PR('Got it, recipe saved','Avast! Recipe stowed in the chest'))}
@@ -724,7 +739,8 @@ function vPantry(){const it=S.pantry.items,n=it.filter(x=>x.qty!==0).length;
   const lg=S.log.entries.slice(0,15);
   return'<div class="head"><div><h2>'+PR('Pantry','The hold')+'</h2><p class="mut">'+n+' thing'+(n===1?'':'s')+' in stock. I add what you buy and take off what you cook. A blank amount means you’ve got some but haven’t measured.</p></div></div>'+
   '<div class="cols"><div>'+(groups||'<p class="mut">I don’t know what you’ve got yet. Tell me on the right, or tick things off your shopping list.</p>')+'</div>'+
-  '<div style="display:grid;gap:18px"><div class="panel form"><h3>'+PR('Tell me what you’ve got','Tell me what’s in the hold')+'</h3><label class="f">Just type it how you’d say it<textarea id="qp" data-draft="qp" rows="3" placeholder="half a pack of bacon, 2 chicken breasts, red onions, cheddar, spinach, rice">'+esc(S.drafts.qp||'')+'</textarea></label>'+
+  '<div style="display:grid;gap:18px"><div class="panel form"><h3>'+PR('Tell me what you’ve got','Tell me what’s in the hold')+'</h3>'+
+  '<label class="btn snap'+(S.ai&&!S.working?'':' off')+'">'+(S.working==='photo'?'<span class="spin"></span>Having a look…':ic('cam')+PR('Snap your fridge or cupboard','Show me the hold'))+'<input id="pphoto" type="file" accept="image/*" multiple hidden'+(S.ai&&!S.working?'':' disabled')+'></label><p class="note">Up to four photos at once. I’ll list what I can see for you to check first.</p>'+(S.photoNote?'<p class="note">I wasn’t sure about: '+esc(S.photoNote)+'</p>':'')+'<label class="f">Just type it how you’d say it<textarea id="qp" data-draft="qp" rows="3" placeholder="half a pack of bacon, 2 chicken breasts, red onions, cheddar, spinach, rice">'+esc(S.drafts.qp||'')+'</textarea></label>'+
   '<button class="btn pri" data-act="qp"'+(S.ai&&S.working!=='qp'?'':' disabled')+'>'+(S.working==='qp'?'<span class="spin"></span>Sorting it…':PR('Add to pantry','Aye, stow it!'))+'</button>'+
   '<p class="note">Or give me one thing exactly:</p><div class="addrow"><input id="an" type="text" data-draft="an" value="'+esc(S.drafts.an||'')+'" placeholder="Item" aria-label="Item name"><input id="aq" type="number" inputmode="decimal" data-draft="aq" value="'+esc(S.drafts.aq||'')+'" placeholder="Amount" aria-label="Amount">'+sel('au','au',UNITS.map(u=>[u,u]),S.drafts.au||'g','Unit')+sel('aa','aa',AISLES.map(a=>[a,a]),S.drafts.aa||'Fruit & veg','Aisle').replace('<select','<select class="wide"')+'<button class="btn" data-act="addone">'+PR('Add','Stow it')+'</button></div></div>'+
   '<div class="panel"><h3>What’s been happening</h3>'+(lg.length?'<ul class="log">'+lg.map(e=>'<li><span>'+esc(e.text)+'</span><time>'+new Date(e.t).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'})+'</time></li>').join('')+'</ul>':'<p class="mut" style="margin-top:8px">I’ll jot down what you buy and cook here.</p>')+'</div>'+
@@ -847,7 +863,7 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if
   case'gotit':{const x=needs().find(n=>n.id===el.dataset.id);if(x){const p=pfind(x.k,x.unit);p.qty=r2(Math.max(x.need,0));p.updated=Date.now();savePantry()}break}
   case'copylist':copy(listText(),'List');return;
   case'copytx':copy($('#tx').value,'Text');return;
-  case'qp':quickPantry();return;
+  case'qp':S.photoNote='';quickPantry();return;
   case'addone':{const nm=(S.drafts.an||'').trim();if(!nm){$('#an').focus();return}let q=S.drafts.aq===''||S.drafts.aq==null?null:Number(S.drafts.aq);if(isNaN(q))q=null;const gu=packOf(keyOf(nm),S.drafts.au||'g');const est=q==null&&gu>0;if(est)q=gu;padd(nm,q,S.drafts.au||'g',S.drafts.aa||'Fruit & veg',false,est);logAdd({type:'add',text:'Added '+(q?fq(q,S.drafts.au||'g')+' ':'')+keyOf(nm)});savePantry();saveLog();S.drafts.an='';S.drafts.aq='';break}
   case'pstap':{const x=S.pantry.items[+el.dataset.j];x.staple=!x.staple;savePantry();break}
   case'pdel2':S.pantry.items.splice(+el.dataset.j,1);savePantry();break;
@@ -875,7 +891,7 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if
   render()});
 document.addEventListener('toggle',e=>{const t=e.target;if(t.tagName==='DETAILS'&&t.id)S.open[t.id]=t.open},true);
 document.addEventListener('input',e=>{const t=e.target;if(t.dataset.draft)S.drafts[t.dataset.draft]=t.value;if(t.dataset.filter)filt(t);if(t.dataset.ch==='pfield'&&t.type==='text'){clearTimeout(t._h);svs('Editing…','on');t._h=setTimeout(()=>{const pr=S.settings&&S.settings.people[+t.dataset.p],f=t.dataset.f;if(!pr)return;const v=t.value.trim();if(f==='name'){if(!v)return;pr.name=v}else if(v)pr[f]=v;else delete pr[f];saveSettings()},700)}});
-document.addEventListener('change',e=>{const t=e.target,ch=t.dataset.ch;if(!ch)return;const P=S.plan,st=S.settings,m=/\d+$/.exec(t.id),i=m?+m[0]:NaN;
+document.addEventListener('change',e=>{const t=e.target;if(t.id==='pphoto'){photoPantry(t.files);t.value='';return}const ch=t.dataset.ch;if(!ch)return;const P=S.plan,st=S.settings,m=/\d+$/.exec(t.id),i=m?+m[0]:NaN;
   switch(ch){
   case'notes':P.notes=t.value;delete S.drafts.notes;savePlan();return;
   case'min':P.days[i].minutes=+t.value;savePlan();return;
