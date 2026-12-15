@@ -96,12 +96,35 @@ let SAMPLE=null;
 window.claude={use:async name=>{const h=await ready;if(!h)return null;if(name==='db')return DB||(DB=makeDb(h.id));if(name==='sample')return SAMPLE||(SAMPLE=makeSample());return null}};
 
 /* ---------- sign-in and kitchen set-up ---------- */
+const store={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
+(()=>{const j=new URLSearchParams(location.search).get('join');if(j&&/^[A-Za-z0-9]{6}$/.test(j)){store.set('mm_join',j.toUpperCase());history.replaceState(null,'',location.pathname)}})();
+const pendingJoin=()=>store.get('mm_join');
+MM.inviteLink=()=>location.origin+'/?join='+encodeURIComponent((MM.household&&MM.household.invite_code)||'');
+MM.invite=async()=>{const h=MM.household;if(!h)return;const url=MM.inviteLink();
+  const text='Join my kitchen on Meal Matey so we can plan meals and share the shopping list. Tap the link and sign in with your email. (Invite code: '+h.invite_code+')';
+  try{if(navigator.share){await navigator.share({title:'Join '+h.name+' on Meal Matey',text,url});return 'shared'}}catch(e){if(e&&e.name==='AbortError')return 'cancelled'}
+  try{await navigator.clipboard.writeText(text+'\n'+url);return 'copied'}catch(e){prompt('Copy this link and send it:',url);return 'shown'}};
 const box=()=>$a('#authbody'),msg=t=>{$a('#authmsg').textContent=t||''};
 function showAuth(html){$a('#auth').hidden=false;document.body.classList.add('authing');box().innerHTML=html;msg('');const f=box().querySelector('input');if(f)setTimeout(()=>f.focus(),50)}
 function hideAuth(){$a('#auth').hidden=true;document.body.classList.remove('authing')}
-function signInView(){showAuth('<p class="authlead">Ahoy. Sign in or create an account: pop your email in and I’ll send you a code. New here? The same code sets you up.</p><form id="af1" class="aform"><input id="aemail" type="email" autocomplete="email" inputmode="email" required placeholder="you@example.com" aria-label="Email" value="'+escA(MM.email)+'"><button class="btn tom" type="submit">Send me a code</button></form>')}
+function signInView(){showAuth('<p class="authlead">'+(pendingJoin()?'You’ve been invited to a Meal Matey kitchen. Pop your email in and I’ll send you a code to get you in.':'I plan the week’s dinners around everyone you cook for, then sort the shopping and keep track of the pantry.</p><p class="authlead">Sign in or create an account: pop your email in and I’ll send you a code. New here? The same code sets you up.')+'</p><form id="af1" class="aform"><input id="aemail" type="email" autocomplete="email" inputmode="email" required placeholder="you@example.com" aria-label="Email" value="'+escA(MM.email)+'"><button class="btn tom" type="submit">Send me a code</button></form>')}
 function codeView(){showAuth('<p class="authlead">I’ve emailed a 6-digit code to <b>'+escA(MM.email)+'</b>. Type it here, or tap the link in the email on this device.</p><form id="af2" class="aform"><input id="acode" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required placeholder="123456" aria-label="Six-digit code"><button class="btn tom" type="submit">Sign in</button></form><button class="alink" data-a="back">Use a different email</button>')}
-function onboardView(){showAuth('<p class="authlead">You’re in. Set up your kitchen, or join one someone’s shared with you.</p><form id="af3" class="aform"><input id="akname" type="text" required placeholder="e.g. The Hignell galley" aria-label="Kitchen name" value="My kitchen"><button class="btn tom" type="submit">Start my kitchen</button></form><p class="aor">or</p><form id="af4" class="aform"><input id="ajoin" type="text" required placeholder="Invite code" aria-label="Invite code" autocapitalize="characters"><button class="btn" type="submit">Join a kitchen</button></form><button class="alink" data-a="out">Sign out</button>')}
+function onboardView(){const pj=pendingJoin();
+  if(pj)return showAuth('<p class="authlead">You’re in. Someone’s invited you to their kitchen, so you’ll share their plans, shopping list and pantry.</p><form id="af4" class="aform"><input id="ajoin" type="text" required aria-label="Invite code" autocapitalize="characters" value="'+escA(pj)+'"><button class="btn tom" type="submit">Join the kitchen</button></form><button class="alink" data-a="nojoin">No thanks, start my own kitchen</button>');
+  showAuth('<p class="authlead">You’re in. Set up your kitchen, or join one someone’s shared with you.</p><form id="af3" class="aform"><input id="akname" type="text" required placeholder="e.g. The Hignell galley" aria-label="Kitchen name" value="My kitchen"><button class="btn tom" type="submit">Start my kitchen</button></form><p class="aor">or, if someone sent you an invite</p><form id="af4" class="aform"><input id="ajoin" type="text" required placeholder="Invite code" aria-label="Invite code" autocapitalize="characters"><button class="btn" type="submit">Join their kitchen</button></form><button class="alink" data-a="out">Sign out</button>')}
+const WELCOME=[
+  ['I’m your kitchen mate','Tell me who you’re cooking for and what kind of week it is, and I’ll plan the dinners, write the shopping list and keep track of what’s in the cupboards.'],
+  ['First, tell me who’s eating','On the <b>People</b> tab, add everyone you cook for: diets, allergies, dislikes, how much spice, and roughly how old they are. Fussy kids and picky partners are exactly what I’m for.'],
+  ['Plan on Sunday, cook all week','On <b>Week</b>, set each night: who’s in, how long you’ve got, how much effort, and what you’re after. I’ll fill in the dishes. Not planned? <b>Cook now</b> gives you ideas for tonight from what you’ve got.'],
+  ['Shopping and pantry look after themselves','<b>Shop</b> lists what you need by aisle, in normal UK pack sizes. Tick things off and they go into your <b>Pantry</b>; cook a dish and I take the ingredients back out. Snap a photo of your fridge to get started quickly.'],
+  ['Cook together','Invite whoever shares your kitchen. You’ll see the same plan, list and pantry on both phones.']];
+function welcomeView(i){const owner=MM.fresh!=='joined',last=owner?WELCOME.length-1:WELCOME.length-2,w=WELCOME[i];
+  const dots='<div class="wdots">'+WELCOME.slice(0,last+1).map((x,j)=>'<span'+(j===i?' class="on"':'')+'></span>').join('')+'</div>';
+  const btns=i<last?'<button class="btn tom wbtn" data-a="wnext" data-i="'+(i+1)+'">Next</button><button class="alink" data-a="wdone" data-go="'+(owner?'people':'week')+'">Skip</button>'
+    :owner?'<button class="btn tom wbtn" data-a="winvite">Invite someone</button><button class="btn wbtn" data-a="wdone" data-go="people">Set up my people</button>'
+    :'<button class="btn tom wbtn" data-a="wdone" data-go="week">Let’s go</button>';
+  showAuth('<div class="welcome"><h2 class="wtitle">'+w[0]+'</h2><p class="authlead">'+w[1]+'</p>'+dots+btns+'</div>')}
+function welcomeDone(go){hideAuth();MM.fresh='';setTimeout(()=>{const t=document.querySelector('[data-tab="'+go+'"]');if(t)t.click()},80)}
 let afterBusy=false;
 async function afterLogin(){
   if(afterBusy||MM.household)return;afterBusy=true;
@@ -109,7 +132,8 @@ async function afterLogin(){
     const {data:{user}}=await sb.auth.getUser();MM.email=(user&&user.email)||MM.email;
     const {data,error}=await sb.from('members').select('household_id,households(id,name,invite_code,comp,plan,trial_ends)').limit(1);
     if(error)throw error;
-    if(data&&data.length&&data[0].households){MM.household=data[0].households;hideAuth();resolveReady(MM.household)}
+    if(data&&data.length&&data[0].households){MM.household=data[0].households;store.set('mm_join',null);
+      const wk='mm_welcomed:'+(user&&user.id);if(MM.fresh||!store.get(wk)){store.set(wk,'1');welcomeView(0)}else hideAuth();resolveReady(MM.household)}
     else onboardView();
   }catch(e){console.error(e);showAuth('<p class="authlead">I couldn’t reach your kitchen. Check your connection and try again.</p><button class="btn tom" data-a="retry">Try again</button>')}
   afterBusy=false;
@@ -119,12 +143,12 @@ document.addEventListener('submit',async e=>{
   try{
     if(f.id==='af1'){MM.email=$a('#aemail').value.trim();const {error}=await sb.auth.signInWithOtp({email:MM.email,options:{emailRedirectTo:location.origin+'/',shouldCreateUser:true}});if(error)throw error;codeView()}
     else if(f.id==='af2'){const {error}=await sb.auth.verifyOtp({email:MM.email,token:$a('#acode').value.trim(),type:'email'});if(error)throw error;await afterLogin()}
-    else if(f.id==='af3'){const {error}=await sb.rpc('create_household',{p_name:$a('#akname').value.trim()||'My kitchen'});if(error)throw error;await afterLogin()}
-    else if(f.id==='af4'){const {error}=await sb.rpc('join_household',{p_code:$a('#ajoin').value.trim().toUpperCase()});if(error)throw error;await afterLogin()}
+    else if(f.id==='af3'){const {error}=await sb.rpc('create_household',{p_name:$a('#akname').value.trim()||'My kitchen'});if(error)throw error;MM.fresh='owner';await afterLogin()}
+    else if(f.id==='af4'){const {error}=await sb.rpc('join_household',{p_code:$a('#ajoin').value.trim().toUpperCase()});if(error)throw error;store.set('mm_join',null);MM.fresh='joined';await afterLogin()}
   }catch(err){msg(/rate|seconds/i.test(err.message||'')?'Hang on a minute before asking for another code.':/invalid|expired/i.test(err.message||'')?'That code didn’t work. Check it, or ask for a new one.':/not found|no kitchen/i.test(err.message||'')?'I don’t recognise that invite code.':'Something went wrong: '+(err.message||'try again'))}
   btn.disabled=false;
 });
-document.addEventListener('click',e=>{const a=e.target.closest('[data-a]');if(!a)return;if(a.dataset.a==='back')signInView();else if(a.dataset.a==='out')MM.signOut();else if(a.dataset.a==='retry')afterLogin()});
+document.addEventListener('click',e=>{const a=e.target.closest('[data-a]');if(!a)return;if(a.dataset.a==='back')signInView();else if(a.dataset.a==='nojoin'){store.set('mm_join',null);onboardView()}else if(a.dataset.a==='wnext')welcomeView(+a.dataset.i);else if(a.dataset.a==='wdone')welcomeDone(a.dataset.go);else if(a.dataset.a==='winvite')MM.invite().then(r=>{if(r==='copied'){const m=$a('#authmsg');if(m)m.textContent='Invite link copied. Paste it into a message.'}});else if(a.dataset.a==='tour')welcomeView(0);else if(a.dataset.a==='out')MM.signOut();else if(a.dataset.a==='retry')afterLogin()});
 if(!sb){document.addEventListener('DOMContentLoaded',()=>showAuth('<p class="authlead">Meal Matey isn’t configured yet.</p>'))}
 else{
   sb.auth.onAuthStateChange((ev,s)=>{if(s&&(ev==='SIGNED_IN'||ev==='INITIAL_SESSION'))setTimeout(afterLogin,0);else if(ev==='INITIAL_SESSION'&&!s)signInView();else if(ev==='SIGNED_OUT')signInView()});
@@ -159,7 +183,7 @@ function aiPaint(){const el=document.getElementById('mmai');if(!el)return;
     if(owner)h+='<div class="sbar"><button class="btn sm ghost" data-ai="clear">Remove key</button></div>'}
   else{const days=aiS.trial_ends?Math.max(0,Math.ceil((new Date(aiS.trial_ends)-Date.now())/864e5)):0;
     h+='<p class="note">'+(aiS.comp?'I’m using Meal Matey’s own AI, on the house.':aiS.plan==='active'?'I’m using Meal Matey’s own AI on your subscription.':aiS.trial_live?'Free trial on Meal Matey’s AI: '+days+' day'+(days==1?'':'s')+' left. Add your own key below and it’s free for good.':'Your free trial has ended. Add your own AI key below and carry on for free.')+'</p>'}
-  if(owner){h+='<details class="aiform"'+(aiS.own?'':' open')+'><summary>'+(aiS.own?'Use a different key':'Add your own key')+'</summary>'
+  if(owner){h+='<details class="aiform"'+(aiS.own||aiS.comp||aiS.plan==='active'||aiS.trial_live?'':' open')+'><summary>'+(aiS.own?'Use a different key':'Add your own key')+'</summary>'
     +'<div class="airow"><select id="aiprov" aria-label="AI provider">'+Object.entries(AIP).map(([k,v])=>'<option value="'+k+'"'+(aiS.own?.provider===k?' selected':'')+'>'+v[0]+'</option>').join('')+'</select>'
     +'<input id="aikey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your API key" aria-label="API key"></div>'
     +'<div class="sbar"><button class="btn sm tom" data-ai="save">Check and save</button><a id="aihelp" class="note" target="_blank" rel="noopener" href="'+AIP[aiS.own?.provider||'anthropic'][1]+'">Get a key</a></div>'

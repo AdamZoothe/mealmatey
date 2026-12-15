@@ -16,6 +16,7 @@ body.authing{overflow:hidden}
 .kit{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;background:var(--mint);border-radius:18px;padding:14px 16px;margin:0 0 14px}
 .kit>div{flex:1;min-width:200px}
 .kit b{font-size:17px}
+.kinv{min-height:46px}
 .kcode{font:800 20px/1 Figtree,sans-serif;letter-spacing:.18em;background:#fff;border-radius:12px;padding:10px 14px;user-select:all}
 
 .impold{flex-basis:100%;margin-top:4px}
@@ -28,3 +29,11 @@ body.authing{overflow:hidden}
 .airow{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
 .airow select{flex:0 0 auto;min-height:40px;border-radius:10px}
 .airow input{flex:1;min-width:180px;min-height:40px;font-size:15px}
+
+.welcome{display:grid;gap:4px}
+.wtitle{font-family:Fraunces,Georgia,serif;font-variation-settings:"SOFT" 100,"WONK" 1;font-weight:700;font-size:24px;margin:0 0 8px}
+.welcome .authlead{text-align:left;line-height:1.5}
+.wdots{display:flex;justify-content:center;gap:8px;margin:4px 0 16px}
+.wdots span{width:8px;height:8px;border-radius:50%;background:var(--line,#e8ddd8)}
+.wdots span.on{background:var(--tom);width:22px;border-radius:4px}
+.wbtn{width:100%;min-height:50px;font-size:16px;margin-top:6px}
