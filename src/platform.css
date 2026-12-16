@@ -37,3 +37,12 @@ body.authing{overflow:hidden}
 .wdots span{width:8px;height:8px;border-radius:50%;background:var(--line,#e8ddd8)}
 .wdots span.on{background:var(--tom);width:22px;border-radius:4px}
 .wbtn{width:100%;min-height:50px;font-size:16px;margin-top:6px}
+
+.auth.landing{place-items:start center}
+.auth.landing .authcard{margin:8px 0}
+.lhero{font-family:Fraunces,Georgia,serif;font-variation-settings:"SOFT" 100,"WONK" 1;font-weight:700;font-size:26px;line-height:1.15;margin:0 0 10px}
+.feats{list-style:none;margin:20px 0 14px;padding:0;display:grid;gap:14px;text-align:left}
+.feats li{display:grid;gap:3px;padding:0 0 0 16px;border-left:3px solid var(--peach)}
+.feats b{font-size:16px}
+.feats span{color:var(--mut);font-size:15px;line-height:1.45}
+.lfoot{color:var(--mut);font-size:13px;margin:10px 0 0}
