@@ -215,6 +215,33 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-ai]'
     else{if(!confirm('Remove your AI key from this kitchen?'))return;await aiCall({action:'ai_clear'})}
     aiS=null;aiPaint()}
   catch(err){const gm=b.dataset.ai==='gift'&&document.getElementById('giftmsg');if(gm)gm.textContent=err.message;else if(m)m.textContent=err.message;else alert(err.message)}finally{b.disabled=false}});
+
+/* ---- Speak instead of typing: a mic button above the keyboard for any text box ---- */
+(()=>{const SR=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SR)return;
+  const btn=document.createElement('button');btn.type='button';btn.className='mic';btn.hidden=true;
+  const idle='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>Speak';
+  btn.innerHTML=idle;document.body.appendChild(btn);
+  let field=null,fid='',rec=null,base='',hideT=0;
+  const ok=el=>el&&!el.closest('#auth')&&!el.readOnly&&!el.disabled&&(el.tagName==='TEXTAREA'||(el.tagName==='INPUT'&&el.type==='text'));
+  const cur=()=>(fid&&document.getElementById(fid))||field;
+  function place(){const v=window.visualViewport;const h=btn.offsetHeight||44;
+    const top=v?v.offsetTop+v.height-h-12:innerHeight-h-12;btn.style.top=Math.max(8,top)+'px'}
+  function show(el){clearTimeout(hideT);field=el;fid=el.id||'';btn.hidden=false;place()}
+  function hide(){if(rec)return;hideT=setTimeout(()=>{btn.hidden=true},150)}
+  function fire(el,type){el.dispatchEvent(new Event(type,{bubbles:true}))}
+  function stop(){if(rec){try{rec.stop()}catch(e){}}}
+  function start(){const el=cur();if(!el)return;base=el.value.trim();
+    rec=new SR();rec.lang='en-GB';rec.interimResults=true;rec.continuous=false;
+    rec.onresult=e=>{let t='';for(const r of e.results)t+=r[0].transcript;const f=cur();if(!f)return;f.value=(base?base+(/[,.]$/.test(base)?' ':', '):'')+t.trim();fire(f,'input')};
+    rec.onerror=e=>{const f=cur();if(e.error==='not-allowed'||e.error==='service-not-allowed'){btn.hidden=true;alert('I need permission to use the microphone. You can turn it on in your browser’s site settings, or use the microphone key on your keyboard.')}};
+    rec.onend=()=>{rec=null;btn.classList.remove('on');btn.innerHTML=idle;const f=cur();if(f){fire(f,'input');fire(f,'change');f.focus()}};
+    btn.classList.add('on');btn.innerHTML='<span class="dot"></span>Listening… tap to stop';try{rec.start()}catch(e){rec=null;btn.classList.remove('on');btn.innerHTML=idle}}
+  btn.addEventListener('pointerdown',e=>e.preventDefault());
+  btn.addEventListener('click',()=>{rec?stop():start()});
+  document.addEventListener('focusin',e=>{if(ok(e.target))show(e.target)});
+  document.addEventListener('focusout',e=>{if(e.target===cur())hide()});
+  if(window.visualViewport){visualViewport.addEventListener('resize',()=>{if(!btn.hidden)place()});visualViewport.addEventListener('scroll',()=>{if(!btn.hidden)place()})}
+})();
 if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 }
 </script>

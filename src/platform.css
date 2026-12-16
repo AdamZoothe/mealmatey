@@ -46,3 +46,10 @@ body.authing{overflow:hidden}
 .feats b{font-size:16px}
 .feats span{color:var(--mut);font-size:15px;line-height:1.45}
 .lfoot{color:var(--mut);font-size:13px;margin:10px 0 0}
+
+.mic{position:fixed;right:12px;z-index:90;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 18px 0 14px;border:0;border-radius:999px;background:var(--ink,#3a2e35);color:#fff;font:800 16px Figtree,sans-serif;box-shadow:0 8px 24px rgba(58,46,53,.25);cursor:pointer}
+.mic[hidden]{display:none}
+.mic svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+.mic.on{background:var(--tom,#f0907a);color:#3a2e35}
+.mic .dot{width:10px;height:10px;border-radius:50%;background:#c0392b;animation:micp 1s ease-in-out infinite}
+@keyframes micp{50%{opacity:.3}}
