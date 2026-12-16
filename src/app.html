@@ -160,6 +160,7 @@ body.hastimers .sheet{padding-bottom:130px}
 .ib.on{background:var(--corn);border-color:var(--corn);color:#1c1a17}
 .form{display:grid;gap:10px}
 .snap{position:relative;background:var(--mint);border-color:transparent;justify-self:start}.snap.off{opacity:.5;pointer-events:none}.snap svg{width:18px;height:18px}
+.shopnote{margin:-6px 0 16px}
 .addrow{display:grid;grid-template-columns:minmax(0,1fr) 90px 84px;gap:8px}
 .addrow .wide{grid-column:1/3}
 .log{list-style:none;padding:0;margin:8px 0 0}
@@ -642,6 +643,7 @@ function cook(i,k){const d=S.plan.days[i],x=d&&d.dishes[k],r=x&&S.recipes[x.id];
 function uncook(i,k,quiet){const d=S.plan.days[i],x=d&&d.dishes[k];if(!x||!x.cooked)return;restore(x.used);x.cooked=false;x.used=null;const r=S.recipes[x.id];if(r)dropCookLog(r.title);savePantry();savePlan();saveLog();if(!quiet)render()}
 function cookAdhoc(){const s=S.sheet,r=S.recipes[s.id];if(!r||s.used)return;s.used=deduct(r,(s.serves??r.serves)/(r.serves||1));cookLog(r,s.used);savePantry();saveLog();render()}
 function uncookAdhoc(){const s=S.sheet,r=S.recipes[s.id];if(!s.used)return;restore(s.used);if(r)dropCookLog(r.title);s.used=null;savePantry();saveLog();render()}
+function shopText(){const {buy}=shop();const lines=[];AISLES.forEach(a=>buy.filter(x=>x.aisle===a).forEach(x=>lines.push(x.name)));return lines.join('\n')}
 function listText(){const {buy,check}=shop();const lines=[];AISLES.forEach(a=>{const rows=buy.filter(x=>x.aisle===a);if(!rows.length)return;lines.push(a.toUpperCase());rows.forEach(x=>{const q=buy1(x);lines.push('- '+fq(q,x.unit)+(x.unit==='each'?' x ':' ')+x.name)})});if(check.length){lines.push('CHECK THE CUPBOARD');check.forEach(x=>lines.push('- '+x.name))}return lines.join('\n')}
 const buy1=x=>buyAmt(x.rem??x.need,x.unit,x.pack);
 
@@ -727,7 +729,7 @@ function vShop(){if(!S.plan)return'<p class="mut">Loading…</p>';const {buy,che
   const row=x=>{const ing=S.buying===x.id;const q=buy1(x),pt=packTxt(x,q);return'<div class="li"><button class="tick" data-act="buy" data-id="'+esc(x.id)+'" aria-label="Bought '+esc(x.name)+'"></button><div><div class="nm">'+esc(x.name)+'</div><div class="sub">'+x.days.join(', ')+' · need '+fq(x.rem,x.unit)+(x.have>0?' · have '+fq(x.have,x.unit)+(x.est?' (estimate)':''):'')+(x.alt?' · pantry has '+fq(x.alt.qty,x.alt.unit):'')+'</div></div><div class="qty">'+fq(q,x.unit)+(pt?'<div class="sub">'+pt+'</div>':'')+'</div>'+
     (ing?'<div class="buyed"><label for="bq">Amount bought</label><input id="bq" type="number" inputmode="decimal" min="0" step="any" value="'+q+'"><span>'+x.unit+'</span><button class="btn sm pri" data-act="bok" data-id="'+esc(x.id)+'">'+PR('Add to pantry','Aye, stow it!')+'</button><button class="btn sm" data-act="bno">Cancel</button></div>':'')+'</div>'};
   const groups=AISLES.map(a=>{const rs=buy.filter(x=>x.aisle===a);return rs.length?'<section class="grp"><h3>'+a+'</h3>'+rs.map(row).join('')+'</section>':''}).join('');
-  return'<div class="head"><div><h2>'+(buy.length?PR('You need ','Plunder needed: ')+buy.length+' thing'+(buy.length===1?'':'s'):PR('You’re all set','Hold’s full, Cap’n'))+'</h2><p class="mut">For your '+meals+' meal'+(meals===1?'':'s')+'. I’ve already taken off what’s in the pantry. Tick things off as they go in the basket and tell me the pack size you actually got.</p></div><div class="acts"><button class="btn pri" data-act="copylist"'+(buy.length?'':' disabled')+'>'+PR('Copy list','Copy the haul')+'</button></div></div>'+
+  return'<div class="head"><div><h2>'+(buy.length?PR('You need ','Plunder needed: ')+buy.length+' thing'+(buy.length===1?'':'s'):PR('You’re all set','Hold’s full, Cap’n'))+'</h2><p class="mut">For your '+meals+' meal'+(meals===1?'':'s')+'. I’ve already taken off what’s in the pantry. Tick things off as they go in the basket and tell me the pack size you actually got.</p></div><div class="acts"><button class="btn pri" data-act="copyshop"'+(buy.length?'':' disabled')+'>'+PR('Copy for online shop','Copy for the online market')+'</button><button class="btn" data-act="copylist"'+(buy.length?'':' disabled')+'>'+PR('Copy list','Copy the haul')+'</button></div></div>'+(buy.length?'<p class="note shopnote">Ordering online? Copy for online shop gives you one item per line. Paste it into your supermarket’s search-a-list box, pick your products, then come back and tick things off when it arrives.</p>':'')+
   '<div class="cols"><div>'+(groups||'<p class="mut">You’ve already got everything for this week.</p>')+
   (check.length?'<section class="grp"><h3>Check the cupboard</h3><p class="note" style="margin:8px 0 2px">You’ve got these, but I don’t know how much. Have a quick look.</p>'+check.map(x=>'<div class="li"><button class="tick" data-act="buy" data-id="'+esc(x.id)+'" aria-label="Buy '+esc(x.name)+'"></button><div><div class="nm">'+esc(x.name)+'</div><div class="sub">Need about '+fq(x.need,x.unit)+' · '+x.days.join(', ')+'</div></div><button class="btn sm" data-act="gotit" data-id="'+esc(x.id)+'">Got enough</button>'+(S.buying===x.id?'<div class="buyed"><label for="bq">Amount bought</label><input id="bq" type="number" inputmode="decimal" min="0" step="any" value="'+buy1(x)+'"><span>'+x.unit+'</span><button class="btn sm pri" data-act="bok" data-id="'+esc(x.id)+'">'+PR('Add to pantry','Aye, stow it!')+'</button><button class="btn sm" data-act="bno">Cancel</button></div>':'')+'</div>').join('')+'</section>':'')+
   (staples.length?'<p class="note" style="margin-top:18px">I’m assuming you’ve got '+esc([...new Set(staples)].join(', '))+' in the cupboard.</p>':'')+'</div>'+
@@ -862,6 +864,7 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-act]');if
   case'unbuy':unbuy(el.dataset.id);return;
   case'gotit':{const x=needs().find(n=>n.id===el.dataset.id);if(x){const p=pfind(x.k,x.unit);p.qty=r2(Math.max(x.need,0));p.updated=Date.now();savePantry()}break}
   case'copylist':copy(listText(),'List');return;
+  case'copyshop':copy(shopText(),'Shopping list');return;
   case'copytx':copy($('#tx').value,'Text');return;
   case'qp':S.photoNote='';quickPantry();return;
   case'addone':{const nm=(S.drafts.an||'').trim();if(!nm){$('#an').focus();return}let q=S.drafts.aq===''||S.drafts.aq==null?null:Number(S.drafts.aq);if(isNaN(q))q=null;const gu=packOf(keyOf(nm),S.drafts.au||'g');const est=q==null&&gu>0;if(est)q=gu;padd(nm,q,S.drafts.au||'g',S.drafts.aa||'Fruit & veg',false,est);logAdd({type:'add',text:'Added '+(q?fq(q,S.drafts.au||'g')+' ':'')+keyOf(nm)});savePantry();saveLog();S.drafts.an='';S.drafts.aq='';break}
